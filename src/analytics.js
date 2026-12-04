@@ -1,53 +1,68 @@
-/* Analytics for GA4 (optional) and the INNOVARE JM Meta Pixel. */
+/* Analytics for GA4 (optional), Google Ads (optional) and the INNOVARE JM Meta Pixel. */
+import { normalizePhone } from "./utils/helpers";
+
 const GA_ID = import.meta.env.VITE_GA_ID || "G-V98GH9N1H4";
 const META_PIXEL_ID = import.meta.env.VITE_META_PIXEL_ID || "1070478956041972";
+/* Google Ads, cuenta 154-309-3284: ID de etiqueta y conversión "Lead de la web". Son valores públicos. */
+const GADS_ID = import.meta.env.VITE_GADS_ID || "AW-18538889392";
+const GADS_LEAD_LABEL = import.meta.env.VITE_GADS_LEAD_LABEL || "DKwxCK7Du8UdELCBhIhF";
 
 const ATTR_KEY = "innovare_attribution";
-const ATTR_FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid"];
+const ATTR_TTL_MS = 90 * 24 * 60 * 60 * 1000; // ventana máxima de clic de Google Ads
+const ATTR_FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gad_campaignid", "gclid", "gbraid", "wbraid", "fbclid"];
 
 let analyticsInitialized = false;
+
+function readStored() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(ATTR_KEY) || "{}");
+    return stored.ts && Date.now() - stored.ts < ATTR_TTL_MS ? stored : {};
+  } catch {
+    return {};
+  }
+}
 
 function readCookie(name) {
   const match = document.cookie.match(new RegExp("(?:^|; )" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)"));
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-/* Guarda la atribución de la primera visita de la sesión (UTM + fbclid).
-   Así el lead que llega a /reservar conserva el origen aunque navegue antes de enviar. */
+/* Atribución "último clic de campaña": una visita con UTM o ID de clic reemplaza la anterior;
+   una visita directa la conserva. Dura 90 días: el lead que vuelve otro día mantiene el origen. */
 export function captureAttribution() {
   try {
     const params = new URLSearchParams(window.location.search);
-    const stored = JSON.parse(sessionStorage.getItem(ATTR_KEY) || "{}");
-    let changed = false;
+    const incoming = {};
     for (const key of ATTR_FIELDS) {
       const value = params.get(key);
-      if (value && !stored[key]) { stored[key] = value; changed = true; }
+      if (value) incoming[key] = value;
     }
-    // Página de entrada de la sesión (ej. /temporada): dice qué landing trajo el lead.
-    if (!stored.landing) { stored.landing = window.location.pathname; changed = true; }
-    if (changed) sessionStorage.setItem(ATTR_KEY, JSON.stringify(stored));
+    if (Object.keys(incoming).length === 0 && readStored().ts) return;
+    // Clic de Google con etiquetado automático y sin UTM: dejar el origen explícito.
+    if (!incoming.utm_source && (incoming.gclid || incoming.gbraid || incoming.wbraid)) {
+      incoming.utm_source = "google";
+      incoming.utm_medium = "cpc";
+    }
+    // Página de entrada (ej. /temporada): dice qué landing trajo el lead.
+    localStorage.setItem(ATTR_KEY, JSON.stringify({ ...incoming, landing: window.location.pathname, ts: Date.now() }));
   } catch {
-    // sessionStorage puede fallar en modo privado; no bloquear la página.
+    // El almacenamiento puede fallar en modo privado; no bloquear la página.
   }
 }
 
-/* Devuelve la atribución de la sesión + cookies _fbp/_fbc del píxel. */
+/* Devuelve la atribución guardada + cookies _fbp/_fbc del píxel. */
 export function getAttribution() {
-  let stored = {};
-  try {
-    stored = JSON.parse(sessionStorage.getItem(ATTR_KEY) || "{}");
-  } catch {
-    stored = {};
-  }
+  const stored = readStored();
   const fbp = readCookie("_fbp");
-  const fbc = readCookie("_fbc") || (stored.fbclid ? `fb.1.${Date.now()}.${stored.fbclid}` : null);
+  const fbc = readCookie("_fbc") || (stored.fbclid ? `fb.1.${stored.ts}.${stored.fbclid}` : null);
   return { ...stored, fbp, fbc };
 }
 
 /* Advanced matching: mejora el match rate de Meta y el user_data de GA4.
    El píxel del navegador cifra em/ph/fn/ln automáticamente. */
 export function setUserData({ email, phone, firstName, lastName } = {}) {
-  const digits = (phone || "").replace(/\D/g, "");
+  const e164 = normalizePhone(phone || "");
+  const digits = e164.replace(/\D/g, "");
   const data = {};
   if (email) data.em = email.trim().toLowerCase();
   if (digits) data.ph = digits;
@@ -61,7 +76,7 @@ export function setUserData({ email, phone, firstName, lastName } = {}) {
   if (window.gtag) {
     const userData = {};
     if (data.em) userData.email = data.em;
-    if (data.ph) userData.phone_number = data.ph;
+    if (data.ph) userData.phone_number = e164;
     if (Object.keys(userData).length) window.gtag("set", "user_data", userData);
   }
 }
@@ -100,6 +115,7 @@ export function initAnalytics() {
     window.gtag = function gtag() { window.dataLayer.push(arguments); };
     window.gtag("js", new Date());
     window.gtag("config", GA_ID, { send_page_view: false });
+    if (GADS_ID) window.gtag("config", GADS_ID, { allow_enhanced_conversions: true });
   }
 
   // Capture WhatsApp outbound clicks even when GA4 is not configured.
@@ -135,6 +151,15 @@ export function trackLead({ value, currency = "COP", contentName, contentIds, ev
   };
 
   window.gtag?.("event", "generate_lead", params);
+
+  if (GADS_ID && GADS_LEAD_LABEL) {
+    window.gtag?.("event", "conversion", {
+      send_to: `${GADS_ID}/${GADS_LEAD_LABEL}`,
+      value,
+      currency,
+      transaction_id: eventId,
+    });
+  }
 
   if (window.fbq) {
     window.fbq("track", "Lead", params, eventId ? { eventID: eventId } : undefined);

@@ -264,6 +264,10 @@ Mis datos:
         lead_ref: ref,
         interes: form.interes,
         precio_referencia: true,
+        gclid: attr.gclid || null,
+        gbraid: attr.gbraid || null,
+        wbraid: attr.wbraid || null,
+        gad_campaignid: attr.gad_campaignid || null,
       },
     };
     fetch("/api/lead", {

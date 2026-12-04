@@ -4,8 +4,8 @@ import { PropImage } from '../components/PropImage';
 import { RangeCalendar } from '../components/RangeCalendar';
 import { GuestPicker } from '../components/GuestPicker';
 import { useAvailability, isRangeAvailable } from '../hooks/useAvailability';
-import { PROPERTIES, AMENIDADES } from '../data/properties';
-import { TEMPORADA, TARIFAS, minNochesPara } from '../data/temporada';
+import { PROPERTIES, AMENIDADES, CONTACT, airbnbReviewsUrl } from '../data/properties';
+import { TEMPORADA, TARIFAS, REELS, REELS_FECHA, minNochesPara } from '../data/temporada';
 import { formatCOP, nightsBetween, fmtFecha, huespedesTxt } from '../utils/helpers';
 import { track } from '../analytics';
 
@@ -167,6 +167,67 @@ function SeasonCard({ p, navigate, open, onToggle }) {
   );
 }
 
+const fmtNum = (n) => n.toLocaleString("es-CO");
+const CON_RESENAS = PROPERTIES.filter(p => p.rating && p.resenas);
+const TOTAL_RESENAS = CON_RESENAS.reduce((s, p) => s + p.resenas, 0);
+
+/*
+ * Prueba social antes de pedir el anticipo del 50%: fuentes externas que la persona puede
+ * comprobar por su cuenta (Airbnb, Instagram, RNT). Cada enlace abre la fuente original.
+ */
+function Confianza() {
+  return (
+    <section id="confianza" className="wrap tp-section" aria-labelledby="confianza-h">
+      <p className="eyebrow">Reserva con confianza</p>
+      <h2 id="confianza-h" className="tp-h2">Compruébalo antes de apartar tus fechas</h2>
+      <p className="tp-intro">
+        Para apartar pedimos el 50% del valor. Por eso te dejamos las fuentes que puedes revisar por tu cuenta:
+        las reseñas de huéspedes en Airbnb, nuestros videos en Instagram y el registro de cada alojamiento.
+      </p>
+
+      <div className="tp-trust">
+        {CON_RESENAS.map(p => (
+          <a key={p.id} className="tp-trust-item" href={airbnbReviewsUrl(p)} target="_blank" rel="noopener noreferrer"
+            onClick={() => track("season_trust_click", { kind: "airbnb", content_ids: [p.id] })}>
+            <span className="tp-trust-score"><Icon name="star" size={16} style={{ fill: "currentColor" }} /> {p.rating.toLocaleString("es-CO", { minimumFractionDigits: 1 })}</span>
+            <span className="tp-trust-t">{p.nombre}</span>
+            <span className="tp-trust-d">{p.resenas} reseña{p.resenas === 1 ? "" : "s"} de huéspedes en Airbnb · Leer reseñas</span>
+          </a>
+        ))}
+        <div className="tp-trust-item">
+          <span className="tp-trust-score"><Icon name="shield" size={16} /> RNT</span>
+          <span className="tp-trust-t">Registro Nacional de Turismo</span>
+          <span className="tp-trust-d">{PROPERTIES.filter(p => p.rnt).map(p => p.rnt).join(" · ")}</span>
+        </div>
+      </div>
+
+      <div className="tp-ig-head">
+        <h3 className="tp-h3"><Icon name="insta" size={19} /> Míralos en video</h3>
+        <a className="btn btn-line" href={CONTACT.instagramUrl} target="_blank" rel="noopener noreferrer"
+          onClick={() => track("season_trust_click", { kind: "instagram_profile" })}>
+          @{CONTACT.instagram} <Icon name="arrow" size={15} />
+        </a>
+      </div>
+      <div className="tp-ig">
+        {REELS.map(r => (
+          <a key={r.id} className="tp-ig-card" href={`https://www.instagram.com/reel/${r.id}/`} target="_blank" rel="noopener noreferrer"
+            onClick={() => track("season_trust_click", { kind: "instagram_reel", reel: r.id })}>
+            <PropImage src={r.img} alt={`Alojamiento en ${r.lugar}`} sizes="(max-width: 860px) 100vw, 380px"
+              style={{ position: "absolute", inset: 0 }} />
+            <span className="tp-ig-shade" />
+            <span className="tp-ig-play"><Icon name="play" size={20} /></span>
+            <span className="tp-ig-info">
+              <strong>{r.lugar}</strong>
+              <span>{fmtNum(r.vistas)} reproducciones · Ver el reel</span>
+            </span>
+          </a>
+        ))}
+      </div>
+      <p className="tp-note">Reproducciones contadas en Instagram el {REELS_FECHA}. Calificaciones de Airbnb verificadas en octubre de 2026.</p>
+    </section>
+  );
+}
+
 export function Temporada({ navigate }) {
   const [openId, setOpenId] = useState(null);
 
@@ -191,6 +252,17 @@ export function Temporada({ navigate }) {
           <h1 className="tp-h1">{TEMPORADA.titular}</h1>
           <p className="tp-lead">{TEMPORADA.intro}</p>
           <p className="tp-deadline"><Icon name="cal" size={16} /> Condiciones de temporada para reservas hasta el {TEMPORADA.cierre}</p>
+          <p className="tp-proof">
+            <a href="#confianza" onClick={(e) => { e.preventDefault(); scrollTo("confianza"); }}>
+              <Icon name="star" size={14} style={{ fill: "currentColor" }} /> {TOTAL_RESENAS} reseñas de huéspedes en Airbnb
+            </a>
+            <span aria-hidden="true">·</span>
+            <a href={CONTACT.instagramUrl} target="_blank" rel="noopener noreferrer">
+              <Icon name="insta" size={14} /> @{CONTACT.instagram}
+            </a>
+            <span aria-hidden="true">·</span>
+            <span><Icon name="shield" size={14} /> Registrados en el RNT</span>
+          </p>
           <div className="tp-hero-cta">
             <button className="btn btn-primary" onClick={() => scrollTo("alojamientos")}>Ver alojamientos y fechas</button>
             <button className="btn btn-ghost" onClick={() => scrollTo("condiciones")}>Condiciones</button>
@@ -213,6 +285,8 @@ export function Temporada({ navigate }) {
           </div>
         ))}
       </section>
+
+      <Confianza />
 
       <section id="condiciones" className="wrap tp-section">
         <p className="eyebrow">Antes de reservar</p>
@@ -275,6 +349,28 @@ export function Temporada({ navigate }) {
         .tp-cond-icon{ width: 40px; height: 40px; border-radius: 11px; background: var(--paper-2); color: var(--blue); display: grid; place-items: center; flex-shrink: 0; }
         .tp-noinc{ font-size: 14px; color: var(--ink-2); margin-top: 16px; }
 
+        .tp-proof{ display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 14px; font-size: 13.5px; color: rgba(255,255,255,.92); }
+        .tp-proof a, .tp-proof span{ display: inline-flex; gap: 6px; align-items: center; color: inherit; }
+        .tp-proof a{ text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,.45); }
+        .tp-intro{ font-size: 15.5px; color: var(--ink-2); line-height: 1.6; max-width: 720px; margin: -12px 0 22px; }
+        .tp-h3{ font-size: 19px; font-weight: 700; display: flex; gap: 8px; align-items: center; }
+        .tp-trust{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+        .tp-trust-item{ display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid var(--line); border-radius: 16px;
+          padding: 18px; color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+        a.tp-trust-item:hover{ border-color: var(--blue); box-shadow: var(--sh-sm); }
+        .tp-trust-score{ display: inline-flex; gap: 6px; align-items: center; font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--blue-deep); }
+        .tp-trust-t{ font-size: 15px; font-weight: 700; }
+        .tp-trust-d{ font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+        .tp-ig-head{ display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 34px 0 14px; }
+        .tp-ig{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+        .tp-ig-card{ position: relative; display: block; aspect-ratio: 4 / 5; border-radius: 18px; overflow: hidden; color: #fff; text-decoration: none; background: var(--navy); }
+        .tp-ig-shade{ position: absolute; inset: 0; background: linear-gradient(180deg, rgba(12,38,56,0) 45%, rgba(12,38,56,.88) 100%); }
+        .tp-ig-play{ position: absolute; top: 14px; right: 14px; width: 42px; height: 42px; border-radius: 99px; display: grid; place-items: center;
+          background: rgba(255,255,255,.9); color: var(--ink); }
+        .tp-ig-info{ position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; }
+        .tp-ig-info strong{ font-size: 17px; }
+        .tp-ig-card:hover .tp-ig-play{ background: #fff; transform: scale(1.06); }
+
         .tp-list{ display: grid; gap: 22px; padding-bottom: 90px; }
         .tp-card{ background: #fff; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; box-shadow: var(--sh-sm); }
         .tp-card-top{ display: grid; grid-template-columns: 460px 1fr; }
@@ -315,6 +411,8 @@ export function Temporada({ navigate }) {
 
         @media (max-width: 860px){
           .tp-steps{ grid-template-columns: 1fr; margin-top: 18px; }
+          .tp-ig{ grid-template-columns: 1fr; }
+          .tp-ig-card{ aspect-ratio: 16 / 10; }
           .tp-card-top{ grid-template-columns: 1fr; }
           .tp-gal-main{ min-height: 240px; }
           .tp-card-body{ padding: 20px 18px; }
