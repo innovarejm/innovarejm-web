@@ -18,28 +18,27 @@
 
 export const TEMPORADA = {
   slug: "temporada",
-  confirmado: false,
+  confirmado: true,
   nombre: "Temporada de fin de año 2026",
   titular: "Diciembre y enero frente al mar, con fechas aseguradas",
   intro:
     "La temporada de fin de año es la de mayor demanda en Cartagena, Santa Marta y Calima. " +
     "Este año abrimos las reservas con anticipación para que asegures tus fechas antes de que se agoten.",
   // Fecha límite para apartar con las condiciones de temporada (texto libre).
-  // 22-dic: igual a la fecha de fin de la campaña de Google Ads (propuesta, pendiente de Melisa).
+  // 22-dic: igual a la fecha de fin de la campaña de Google Ads.
   cierre: "22 de diciembre de 2026",
   condiciones: [
-    // 2 noches: indicado por el usuario el 2026-11-24, pendiente de confirmación de Melisa.
-    { icon: "cal",    t: "Estadía mínima",        d: "2 noches para llegadas entre el 15 de diciembre y el 15 de enero." },
-    // 50%: confirmado por Melisa (2026-12-04).
+    // Condiciones indicadas por el responsable del proyecto el 2026-12-04.
+    { icon: "cal",    t: "Desde 1 noche",          d: "Puedes reservar desde una sola noche." },
     { icon: "shield", t: "Aparta tus fechas",      d: "Con un anticipo del 50% del valor de la reserva. El saldo se paga antes del ingreso." },
-    { icon: "key",    t: "Reprogramación",         d: "Puedes mover tus fechas una vez, sujeto a disponibilidad. El anticipo no es reembolsable." },
+    { icon: "key",    t: "Reprogramación y reembolso", d: "Puedes reprogramar o pedir el reembolso del anticipo si avisas con anticipación. Tu asesora te confirma el plazo al reservar; la reprogramación depende de la disponibilidad." },
     { icon: "users",  t: "Capacidad exacta",       d: "Cada alojamiento recibe hasta el número de huéspedes indicado, incluidos niños." },
     { icon: "wa",     t: "Precio final por WhatsApp", d: "La web muestra la tarifa de referencia. Tu asesora confirma el valor final según fechas y grupo." },
   ],
   noIncluye: ["Alimentación", "Transporte", "Tours y actividades", "Huéspedes adicionales a la capacidad"],
-  // Regla general de estadía mínima para todos los alojamientos (pendiente de confirmar fechas con Melisa).
-  // `hasta` excluido. Un periodo de TARIFAS con su propio minNoches tiene prioridad.
-  estadiaMinima: { desde: "2026-12-15", hasta: "2027-01-16", minNoches: 2 },
+  // Sin estadía mínima general. Para activarla: { desde, hasta (excluido), minNoches }.
+  // Un periodo de TARIFAS con su propio minNoches tiene prioridad.
+  estadiaMinima: null,
 };
 
 /*

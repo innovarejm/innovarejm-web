@@ -1,9 +1,12 @@
 /**
  * Vercel Serverless Function — /api/lead
- * Recibe el lead del checkout, lo firma con HMAC y lo reenvía al CRM de 5D.
+ * Recibe el lead del checkout y lo guarda en el CRM de 5D (firmado con HMAC) y/o en una
+ * hoja de Google Sheets de respaldo. Basta con que uno de los dos destinos esté configurado.
  *
  * Variables de entorno (Vercel → Settings → Environment Variables):
- *   LEADS_WEBHOOK_SECRET  = mismo secreto que el CRM (obligatorio)
+ *   LEADS_WEBHOOK_SECRET  = mismo secreto que el CRM (activa el envío al CRM)
+ *   SHEETS_WEBHOOK_URL    = URL /exec de la app web de Apps Script (activa el respaldo en Sheets;
+ *                           ver docs/sheets-leads.gs). Tratarla como secreto.
  *   CRM_WEBHOOK_URL       = URL del webhook del CRM
  *                           (por defecto https://crm.5dagency.pro/api/webhooks/leads)
  *
@@ -15,6 +18,7 @@ import crypto from "node:crypto";
 const CRM_WEBHOOK_URL =
   process.env.CRM_WEBHOOK_URL || "https://crm.5dagency.pro/api/webhooks/leads/";
 const SECRET = process.env.LEADS_WEBHOOK_SECRET;
+const SHEETS_URL = process.env.SHEETS_WEBHOOK_URL;
 
 // Solo se reenvían los campos que el webhook del CRM acepta.
 const ALLOWED_FIELDS = [
@@ -47,13 +51,36 @@ function normalizePhone(raw) {
   return digits.length >= 8 && digits.length <= 15 ? "+" + digits : "";
 }
 
+async function sendToCrm(raw) {
+  const signature = crypto.createHmac("sha256", SECRET).update(raw).digest("hex");
+  const response = await fetch(CRM_WEBHOOK_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-webhook-signature": `sha256=${signature}` },
+    body: raw,
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error(`CRM respondió ${response.status}`);
+}
+
+async function sendToSheets(raw) {
+  // Apps Script responde 200 incluso cuando falla: se exige { ok: true } en el cuerpo.
+  const response = await fetch(SHEETS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: raw,
+    signal: AbortSignal.timeout(8000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!result?.ok) throw new Error(`Sheets respondió ${response.status}`);
+}
+
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Método no permitido" });
   }
-  if (!SECRET) {
+  if (!SECRET && !SHEETS_URL) {
     // La web sigue funcionando: el lead se envía por WhatsApp igual.
     return res.status(503).json({ error: "Captura de leads no configurada" });
   }
@@ -77,30 +104,17 @@ export default async function handler(req, res) {
   }
 
   const raw = JSON.stringify(payload);
-  const signature = crypto.createHmac("sha256", SECRET).update(raw).digest("hex");
+  const targets = [];
+  if (SECRET) targets.push(["crm", sendToCrm(raw)]);
+  if (SHEETS_URL) targets.push(["sheets", sendToSheets(raw)]);
 
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+  const results = await Promise.allSettled(targets.map(([, job]) => job));
+  const saved = [];
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") saved.push(targets[i][0]);
+    else console.error("[lead]", targets[i][0], r.reason?.message || "error");
+  });
 
-    const response = await fetch(CRM_WEBHOOK_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-webhook-signature": `sha256=${signature}`,
-      },
-      body: raw,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-
-    if (!response.ok) {
-      console.error("[lead] CRM respondió", response.status);
-      return res.status(502).json({ forwarded: false, status: response.status });
-    }
-    return res.status(202).json({ forwarded: true });
-  } catch (err) {
-    console.error("[lead]", err?.message || "error");
-    return res.status(502).json({ forwarded: false });
-  }
+  if (!saved.length) return res.status(502).json({ forwarded: false });
+  return res.status(202).json({ forwarded: true, saved });
 }
