@@ -233,8 +233,11 @@
   </div>
 
   <script>
-    const API_URL = "https://whatsapp.drandresrevelo.com/instance/connect/InnovareJM";
-    const API_KEY = "dr_revelo_secure_key_2026";
+    // SEGURIDAD: esta pagina es publica. La apikey de Evolution NO puede vivir
+    // en el navegador. El CRM actua como proxy en el servidor y expone solo el
+    // QR ya resuelto en /api/connect/innovare-qr/ (las credenciales se leen de
+    // EVOLUTION_API_KEY del lado del servidor).
+    const API_URL = "https://crm.5dagency.pro/api/connect/innovare-qr/";
     const REFRESH_INTERVAL_SECONDS = 15;
     let countdown = REFRESH_INTERVAL_SECONDS;
     let isConnected = false;
@@ -243,13 +246,12 @@
       if (isConnected) return;
       try {
         const response = await fetch(API_URL, {
-          headers: {
-            "apikey": API_KEY
-          }
+          headers: { "Accept": "application/json" }
         });
         const data = await response.json();
-        const base64 = data.base64 || (data.qrcode && data.qrcode.base64);
-        const status = data.status || (data.instance && data.instance.status);
+        // El proxy responde { qr, pairingCode, status }.
+        const base64 = data.qr || data.base64 || (data.qrcode && data.qrcode.base64);
+        const status = data.status || "connecting";
 
         const qrImg = document.getElementById("qrImg");
         const loading = document.getElementById("loading");
