@@ -207,7 +207,7 @@
     <div id="timerContainer" style="display: flex; justify-content: center;">
       <div class="countdown-pill">
         <span>⏱️ Se renueva en:</span>
-        <span id="secondsLeft" style="font-family: monospace; font-size: 13px; font-weight: 700; color: #fff;">15s</span>
+        <span id="secondsLeft" style="font-family: monospace; font-size: 13px; font-weight: 700; color: #fff;">30s</span>
       </div>
     </div>
 
@@ -238,9 +238,10 @@
     // QR ya resuelto en /api/connect/innovare-qr/ (las credenciales se leen de
     // EVOLUTION_API_KEY del lado del servidor).
     const API_URL = "https://crm.5dagency.pro/api/connect/innovare-qr/";
-    const REFRESH_INTERVAL_SECONDS = 15;
+    const REFRESH_INTERVAL_SECONDS = 30;
     let countdown = REFRESH_INTERVAL_SECONDS;
     let isConnected = false;
+    let lastBase64 = "";
 
     async function updateQR() {
       if (isConnected) return;
@@ -270,7 +271,10 @@
         }
 
         if (base64) {
-          qrImg.src = base64;
+          if (base64 !== lastBase64) {
+            lastBase64 = base64;
+            qrImg.src = base64;
+          }
           qrImg.style.display = "block";
           loading.style.display = "none";
           connectedState.style.display = "none";
