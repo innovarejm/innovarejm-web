@@ -6,6 +6,8 @@ const META_PIXEL_ID = import.meta.env.VITE_META_PIXEL_ID || "1070478956041972";
 /* Google Ads, cuenta 154-309-3284: ID de etiqueta y conversión "Lead de la web". Son valores públicos. */
 const GADS_ID = import.meta.env.VITE_GADS_ID || "AW-18538889392";
 const GADS_LEAD_LABEL = import.meta.env.VITE_GADS_LEAD_LABEL || "DKwxCK7Du8UdELCBhIhF";
+/* Conversión de contacto (categoría Contacto), creada el 2026-12-11: clic a WhatsApp o a llamar. */
+const GADS_WA_LABEL = import.meta.env.VITE_GADS_WA_LABEL || "9sz1CKuMxcodELCBhIhF";
 
 const ATTR_KEY = "innovare_attribution";
 const ATTR_TTL_MS = 90 * 24 * 60 * 60 * 1000; // ventana máxima de clic de Google Ads
@@ -120,12 +122,52 @@ export function initAnalytics() {
 
   // Capture WhatsApp outbound clicks even when GA4 is not configured.
   document.addEventListener("click", (event) => {
+    // Llamada: misma conversión de contacto de Google Ads, evento propio en GA4/Meta.
+    const tel = event.target.closest?.('a[href^="tel:"]');
+    if (tel) {
+      track("phone_click", { page_path: window.location.pathname });
+      if (GADS_ID && GADS_WA_LABEL) window.gtag?.("event", "conversion", { send_to: `${GADS_ID}/${GADS_WA_LABEL}` });
+      return;
+    }
     const link = event.target.closest?.('a[href^="https://wa.me/"]');
-    if (link) track("whatsapp_click", {
+    if (!link) return;
+    // La solicitud del checkout ya cuenta como "Lead de la web" y trae su propio origen y código.
+    const isCheckoutLead = link.href.includes(encodeURIComponent("Código de solicitud"));
+    if (!isCheckoutLead) addSourceRef(link);
+    track("whatsapp_click", {
       page_path: window.location.pathname,
       link_text: link.textContent.trim().slice(0, 60),
     });
+    if (!isCheckoutLead && GADS_ID && GADS_WA_LABEL) {
+      window.gtag?.("event", "conversion", { send_to: `${GADS_ID}/${GADS_WA_LABEL}` });
+    }
   }, { capture: true });
+}
+
+/* Código corto de origen al final del mensaje de WhatsApp, para que la asesora sepa qué chats
+   vienen de Google Ads (G-xxxxxx) o de Meta (M-xxxxxx). No se repite si el texto ya la tiene. */
+function sourceRef() {
+  const a = readStored();
+  const id = a.gclid || a.gbraid || a.wbraid;
+  if (id) return "G-" + id.slice(-6);
+  if (a.fbclid) return "M-" + a.fbclid.slice(-6);
+  if (a.utm_source) return a.utm_source.slice(0, 12);
+  return null;
+}
+
+function addSourceRef(link) {
+  try {
+    const ref = sourceRef();
+    if (!ref) return;
+    const [base, query = ""] = link.href.split("?");
+    const params = new URLSearchParams(query);
+    const text = params.get("text") || "";
+    if (text.includes("(Ref. web:")) return;
+    // encodeURIComponent (no URLSearchParams.toString) para que los espacios no lleguen como "+".
+    link.href = `${base}?text=${encodeURIComponent(`${text}\n\n(Ref. web: ${ref})`)}`;
+  } catch {
+    // Si algo falla, el enlace sigue funcionando sin la referencia.
+  }
 }
 
 export function track(name, params = {}) {
@@ -133,7 +175,7 @@ export function track(name, params = {}) {
 
   if (!window.fbq) return;
   if (name === "page_view") window.fbq("track", "PageView", params);
-  else if (name === "whatsapp_click") window.fbq("track", "Contact", params);
+  else if (name === "whatsapp_click" || name === "phone_click") window.fbq("track", "Contact", params);
   else if (name === "view_content") window.fbq("track", "ViewContent", params);
   else if (name === "initiate_checkout") window.fbq("track", "InitiateCheckout", params);
   else window.fbq("trackCustom", name, params);

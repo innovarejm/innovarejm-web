@@ -87,7 +87,8 @@ export function App() {
       </Suspense>
       <Footer navigate={navigate} />
       {/* En el checkout sobra (toda la página ya termina en WhatsApp) y taparía el botón de envío */}
-      {/* En la landing de temporada tampoco: el tráfico de campañas debe pasar por fechas + formulario (filtro de leads) */}
+      {/* En la landing de temporada no: allí va la barra fija Cotizar / WhatsApp / Llamar (Temporada.jsx).
+          Se agregó el 2026-12-11: 20 clics de Google Ads y 0 formularios; en móvil no había vía a WhatsApp. */}
       {route.name !== "checkout" && route.name !== "season" && <FloatingWA delayOnScroll={route.name === "home"} />}
     </>
   );

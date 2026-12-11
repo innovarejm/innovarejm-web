@@ -4,7 +4,7 @@ import { PropImage } from '../components/PropImage';
 import { RangeCalendar } from '../components/RangeCalendar';
 import { GuestPicker } from '../components/GuestPicker';
 import { useAvailability, isRangeAvailable } from '../hooks/useAvailability';
-import { PROPERTIES, AMENIDADES, CONTACT, airbnbReviewsUrl } from '../data/properties';
+import { PROPERTIES, AMENIDADES, CONTACT, airbnbReviewsUrl, waLink } from '../data/properties';
 import { TEMPORADA, TARIFAS, REELS, REELS_FECHA, minNochesPara } from '../data/temporada';
 import { formatCOP, nightsBetween, fmtFecha, huespedesTxt } from '../utils/helpers';
 import { track } from '../analytics';
@@ -228,6 +228,27 @@ function Confianza() {
   );
 }
 
+/* Barra de contacto fija: sigue al usuario en toda la landing (tráfico de Google Ads).
+   Cotizar lleva a los alojamientos (calendario + formulario, que termina en WhatsApp). */
+const WA_TEMPORADA = "Hola INNOVARE JM, vengo de la página de temporada. Quiero cotizar:\n• Ciudad (Cartagena / Santa Marta):\n• Fechas:\n• Número de personas:";
+
+function ContactBar({ onQuote }) {
+  return (
+    <div className="tp-bar" role="region" aria-label="Contacto rápido">
+      <button className="tp-bar-btn tp-bar-quote" onClick={() => { track("season_bar_quote"); onQuote(); }}>
+        <Icon name="cal" size={18} /> <span>Cotizar fechas</span>
+      </button>
+      <a className="tp-bar-btn tp-bar-wa" href={waLink(WA_TEMPORADA)} target="_blank" rel="noopener noreferrer"
+        aria-label="Escribir por WhatsApp">
+        <Icon name="wa" size={19} /> <span>WhatsApp</span>
+      </a>
+      <a className="tp-bar-btn tp-bar-call" href={`tel:+${CONTACT.whatsapp}`} aria-label={`Llamar al ${CONTACT.whatsappDisplay}`}>
+        <Icon name="phone" size={18} /> <span>Llamar</span>
+      </a>
+    </div>
+  );
+}
+
 export function Temporada({ navigate }) {
   const [openId, setOpenId] = useState(null);
 
@@ -320,8 +341,24 @@ export function Temporada({ navigate }) {
         </div>
       </section>
 
+      <ContactBar onQuote={() => scrollTo("alojamientos")} />
+
       <style>{`
-        .tp{ background: var(--paper); }
+        .tp{ background: var(--paper); padding-bottom: 76px; }
+        .tp-bar{ position: fixed; z-index: 95; right: 24px; bottom: 24px; display: flex; gap: 8px; padding: 8px;
+          background: #fff; border: 1px solid var(--line); border-radius: 99px; box-shadow: 0 10px 30px rgba(12,38,56,.22);
+          animation: waFadeIn .4s var(--ease-out); }
+        .tp-bar-btn{ display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 46px; padding: 0 18px;
+          border-radius: 99px; font-weight: 700; font-size: 15px; text-decoration: none; white-space: nowrap; cursor: pointer; border: 0; }
+        .tp-bar-quote{ background: var(--grad-brand); color: #fff; }
+        .tp-bar-wa{ background: #25D366; color: #06371b; }
+        .tp-bar-call{ background: var(--paper-2); color: var(--blue-deep); }
+        .tp-bar-btn:hover{ filter: brightness(1.05); transform: translateY(-1px); }
+        @media (max-width: 860px){
+          .tp-bar{ left: 0; right: 0; bottom: 0; border-radius: 18px 18px 0 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
+          .tp-bar-btn{ flex: 1; padding: 0 8px; font-size: 14px; height: 48px; }
+          .tp-bar-quote{ flex: 1.4; }
+        }
         .tp-preview{ position: relative; z-index: 5; margin-top: 70px; background: #fff6d6; color: #6b5300; font-size: 13.5px;
           text-align: center; padding: 10px 16px; border-bottom: 1px solid #f0dc9a; }
         .tp-hero{ position: relative; min-height: 560px; display: flex; align-items: flex-end; color: #fff; overflow: hidden; }
